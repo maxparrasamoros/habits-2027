@@ -23,8 +23,8 @@ H('org','Organitzar-me','bool','','weekly',1,1),
 H('estudi','Estudiar sense distraccions','num','min','daily',30,90),
 H('nova','Aprendre una habilitat nova','num','min','xweek',15,30)]});
 const DEF={c:['#ef4444','#f97316','#facc15','#86efac','#16a34a','#a855f7'],t:[2,5,10,30]},LV=['Alerta','Represa','Inici','Constant','Fort','Llegenda'];
-const up=d=>({goals:[],ach:{},colors:DEF,...d,theme:d.ui2?d.theme:'dark',ui2:1});
-const extra=d=>(!d.goals||Array.isArray(d.goals)&&d.goals.every(g=>g&&typeof g.name==='string'&&g.target>0&&g.entries&&Object.values(g.entries).every(Number.isFinite)))&&(!d.colors||d.colors.c?.length===6&&d.colors.c.every(c=>/^#[0-9a-f]{6}$/i.test(c))&&d.colors.t?.length===4&&d.colors.t.every(Number.isInteger));
+const up=d=>({stretch:{},goals:[],ach:{},colors:DEF,...d,theme:d.ui2?d.theme:'dark',ui2:1});
+const extra=d=>(!d.stretch||Object.values(d.stretch).every(v=>v&&Object.values(v).every(Array.isArray)))&&(!d.goals||Array.isArray(d.goals)&&d.goals.every(g=>g&&typeof g.name==='string'&&g.target>0&&g.entries&&Object.values(g.entries).every(Number.isFinite)))&&(!d.colors||d.colors.c?.length===6&&d.colors.c.every(c=>/^#[0-9a-f]{6}$/i.test(c))&&d.colors.t?.length===4&&d.colors.t.every(Number.isInteger));
 const valid=d=>d&&extra(d)&&d.v===1&&Array.isArray(d.habits)&&Array.isArray(d.pauses)&&d.logs&&typeof d.logs==='object'&&d.habits.every(h=>h&&/^[\w-]+$/.test(h.id)&&typeof h.name==='string'&&['bool','num','count'].includes(h.type)&&h.freq&&typeof h.unit==='string'&&/^\d{4}-\d\d-\d\d$/.test(h.start)&&Array.isArray(h.freq.days)&&isFinite(h.min)&&isFinite(h.ideal))&&Object.entries(d.logs).every(([k,v])=>/^\d{4}-\d\d-\d\d$/.test(k)&&v&&Object.values(v).every(Number.isFinite))&&d.pauses.every(p=>p&&p.from<=p.to&&p.hid);
 let corrupt=false;
 function load(){try{const r=localStorage.getItem(KEY);if(r){const d=JSON.parse(r);if(valid(d))return up(d);corrupt=true}}catch(e){corrupt=true}return up(fresh())}
@@ -119,6 +119,45 @@ function Install(){const[,set]=useState();useEffect(()=>{subs.add(set);return()=
 async function saveFile(data,filename){const f=new File([data],filename,{type:'application/json'});
  if(isIOS&&navigator.canShare?.({files:[f]})){await navigator.share({files:[f]});return}
  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1e4)}
+/* ---------- Estiraments (apartat independent) ---------- */
+// E(nom, pauta, indicació, sèries, segons de treball, repeticions per sèrie, costats, descans)
+const E=(n,p,c,s,w,r=1,l=1,rest=30)=>({n,p,c,s,w,r,l,rest});
+const ROUTINES={A:{name:'Coll, espatlles i mobilitat toràcica',goal:'Treballar el cap avançat, les espatlles projectades endavant i la mobilitat de la zona toràcica.',ex:[
+E('Chin tucks (retracció cervical)','2 × 12 rep., mantenint 5 s','Porta la barbeta enrere, com fent papada, sense inclinar el cap.',2,5,12),
+E('Estirament de pectoral a la porta','2 × 30–40 s','Avantbraços al marc i un pas endavant, sense arquejar la zona lumbar.',2,35),
+E('Extensió toràcica','2 × 10 rep.','Sobre una cadira o tovallola enrotllada, obre el pit a poc a poc.',2,0,10),
+E('Wall angels','2 × 10 rep.','Esquena a la paret, llisca els braços amunt i avall.',2,0,10),
+E('Elevacions Y estirat boca avall','2 × 12 rep.','Braços en Y, aixeca’ls poc i sense tensar el coll.',2,0,12)]},
+B:{name:'Pelvis, abdomen i glutis',goal:'Millorar el control de la pelvis, reforçar l’abdomen i els glutis i treballar la mobilitat dels flexors del maluc.',ex:[
+E('Estirament del flexor del maluc','2 × 35–40 s per cama','Genoll a terra, contrau el gluti i avança la pelvis.',2,40,1,2),
+E('Estirament de quàdriceps','2 × 30 s per cama','Taló cap al gluti, genolls junts.',2,30,1,2),
+E('Retroversió pèlvica','2 × 12 rep., mantenint 3–5 s','Estirat, enganxa la zona lumbar a terra.',2,4,12),
+E('Dead bug','2 × 10 rep. per costat','Estén braç i cama contraris sense aixecar la zona lumbar.',2,0,10,2,45),
+E('Pont de glutis','2 × 15 rep., mantenint 2–3 s','Puja el maluc prement els glutis.',2,3,15,1,45),
+E('Planxa lateral','2 × 25–30 s per costat','Cos en línia, colze sota l’espatlla.',2,30,1,2,45)]}};
+function phases(e){const out=[{t:'Prepara’t',s:5}],side=i=>e.l>1?`, costat ${i+1}`:'';
+ for(let s=0;s<e.s;s++){for(let l=0;l<e.l;l++){if(e.r===1){if(l)out.push({t:'Canvia de costat',s:8});out.push({t:`Sèrie ${s+1}${side(l)}`,s:e.w,go:1})}
+   else for(let r=0;r<e.r;r++){out.push({t:`Mantén: sèrie ${s+1}, rep. ${r+1}/${e.r}`,s:e.w,go:1});if(r<e.r-1)out.push({t:'Relaxa',s:2})}}
+  if(s<e.s-1)out.push({t:'Descans',s:e.rest})}return out}
+let audio;
+function beep(){try{const o=audio.createOscillator(),g=audio.createGain();g.gain.value=.08;o.frequency.value=660;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.18)}catch(e){}navigator.vibrate?.(120)}
+function Timer({title,list,done,close}){const[i,setI]=useState(0),[end,setEnd]=useState(()=>Date.now()+list[0].s*1000),[hold,setHold]=useState(null),[,tick]=useState(0),ph=list[i];
+ const left=hold??Math.max(0,end-Date.now());
+ const next=()=>{beep();if(i+1>=list.length){done();close();return}setI(i+1);setEnd(Date.now()+list[i+1].s*1000);if(hold!=null)setHold(list[i+1].s*1000)};
+ useEffect(()=>{if(hold!=null)return;const t=setInterval(()=>{if(Date.now()>=end){clearInterval(t);next()}else tick(x=>x+1)},200);return()=>clearInterval(t)},[i,end,hold]);
+ useEffect(()=>{let lock;navigator.wakeLock?.request('screen').then(l=>lock=l).catch(()=>{});return()=>{lock?.release()}},[]);
+ return html`<div class="modal" role="dialog" aria-modal="true" aria-label=${'Temporitzador: '+title}><div class="timer"><h2>${title}</h2><p class=${ph.go?'phase go':'phase'} aria-live="polite">${ph.t}</p><div class="clock">${Math.ceil(left/1000)}</div><div class="bar"><i style=${{width:(1-left/(ph.s*1000))*100+'%'}}/></div>
+ <div class="row"><button class="on grow" onClick=${()=>{if(hold==null)setHold(left);else{setEnd(Date.now()+hold);setHold(null)}}}>${hold==null?'Pausa':'Continua'}</button><button class="grow" onClick=${next}>Salta</button><button class="grow" onClick=${close}>Atura</button></div></div></div>`}
+function Stretch({d,set}){const[k,setK]=useState('A'),[run,setRun]=useState(null),R=ROUTINES[k],day=now(),done=d.stretch[day]?.[k]||[];
+ const mark=(n,on)=>set(o=>{const cur=o.stretch[day]?.[k]||[],l=on?[...new Set([...cur,n])]:cur.filter(x=>x!==n);return{...o,stretch:{...o.stretch,[day]:{...o.stretch[day],[k]:l}}}});
+ const start=(title,list,n)=>{try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(e){}setRun({title,list,n})};
+ return html`<h1>Estiraments</h1><${Seg} o=${[['A','Rutina A'],['B','Rutina B']]} v=${k} set=${setK}/>
+ <div class="card hero"><h2>${R.name}</h2><p class="mut">${R.goal}</p><p>12–15 minuts, ${R.ex.length} exercicis, abans d’anar a dormir</p><div class="bar"><i style=${{width:done.length/R.ex.length*100+'%'}}/></div>
+ <div class="row"><span class="grow mut">${done.length===R.ex.length?'Rutina completada. Bona nit!':`${done.length} de ${R.ex.length} completats avui`}</span>${done.length>0&&html`<button onClick=${()=>set(o=>({...o,stretch:{...o.stretch,[day]:{...o.stretch[day],[k]:[]}}}))}>Reinicia</button>`}</div></div>
+ ${R.ex.map((e,n)=>{const ok=done.includes(n);return html`<div class=${'card ex'+(ok?' fet':'')} key=${k+n}><div class="row top"><button class=${'num'+(ok?' on':'')} aria-pressed=${ok} aria-label=${(ok?'Desmarca ':'Marca com a completat: ')+e.n} onClick=${()=>mark(n,!ok)}>${ok?'✓':n+1}</button><div class="grow"><h2>${e.n}</h2><div class="dose">${e.p}</div><div class="mut">${e.c}</div><div class="mut">Descans: ${e.rest} s entre sèries</div></div></div>
+ <div class="row acts">${e.w>0?html`<button class="on" onClick=${()=>start(e.n,phases(e),n)}>▶ Temporitzador</button>`:html`<button onClick=${()=>start(e.n,[{t:'Descans',s:e.rest}])}>▶ Descans ${e.rest} s</button>`}</div></div>`})}
+ <p class="mut">Si notes dolor, formigueig o mareig, atura’t i consulta un professional.</p>
+ ${run&&html`<${Timer} title=${run.title} list=${run.list} done=${()=>run.n!=null&&mark(run.n,true)} close=${()=>setRun(null)}/>`}`}
 /* ---------- Components ---------- */
 const Seg=({o,v,set})=>html`<div class="seg" role="group">${o.map(([k,l])=>html`<button key=${k} class=${v===k?'on':''} aria-pressed=${v===k} onClick=${()=>set(k)}>${l}</button>`)}</div>`;
 const Pick=({d,v,set,all,label})=>html`<select aria-label=${label} value=${v} onChange=${e=>set(e.target.value)}>${all&&html`<option value=${all[0]}>${all[1]}</option>`}${d.habits.map(h=>html`<option key=${h.id} value=${h.id}>${h.name}</option>`)}</select>`;
@@ -202,7 +241,7 @@ function Config({d,set,replace}){const[ed,setEd]=useState(null),[ask,setAsk]=use
  <textarea aria-label="Text JSON" placeholder="També pots enganxar aquí una còpia JSON" value=${txt} onChange=${e=>{setTxt(e.target.value);setAsk('')}}/><p role="status">${msg}</p><div class="row"><button disabled=${!txt} onClick=${()=>imp(txt)}>Comprova el text</button>${ask==='imp'&&html`<button class="on" onClick=${()=>{replace(JSON.parse(txt));setAsk('');setTxt('');setMsg('Còpia importada.')}}>Substitueix les dades</button>`}
  <button class="bad" onClick=${()=>{if(ask==='all'){replace(fresh());setAsk('');setMsg('Dades esborrades.')}else setAsk('all')}}>${ask==='all'?'Confirma: esborra-ho tot':'Esborra totes les dades'}</button></div></div>
  ${ed&&html`<${Editor} h=${ed} close=${()=>setEd(null)} save=${h=>{set({...d,habits:hs.some(x=>x.id===h.id)?hs.map(x=>x.id===h.id?h:x):[...hs,h]});setEd(null)}}/>`}`}
-const TABS=[['avui','Avui'],['calendari','Calendari'],['estadistiques','Estadístiques'],['config','Configuració']];
+const TABS=[['avui','Avui','M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12'],['calendari','Calendari','M4 6h16v15H4zM4 11h16M8 3v5M16 3v5'],['estiraments','Estiraments','M12 3a2 2 0 1 0 .01 0M4 8l8 2 8-2M12 10v5M12 15l-5 6M12 15l5 6'],['estadistiques','Estadístiques','M4 20h16M7 20v-7M12 20V5M17 20v-11'],['config','Configuració','M12 9a3 3 0 1 0 .01 0M10.5 3h3l.5 2.5 2 1.2 2.4-.9 1.5 2.6-1.9 1.700v2.400l1.900 1.700-1.500 2.600-2.400-.900-2 1.200-.500 2.500h-3l-.500-2.500-2-1.200-2.400.900-1.500-2.600 1.900-1.700v-2.400L4.100 8.400l1.500-2.600 2.400.900 2-1.200z']];
 function App(){const[d,setD]=useState(load),[tab,setTab]=useState(()=>location.hash.slice(1)||'avui'),[day,setDay]=useState(now),[err,setErr]=useState(''),[lock,setLock]=useState(corrupt),skip=useRef(true);
  useEffect(()=>{navigator.storage?.persist?.().catch(()=>{});let last=now();const vis=()=>{const t=now();if(t!==last){const old=last;setDay(x=>x===old?t:x);last=t}};document.addEventListener('visibilitychange',vis);const h=()=>setTab(location.hash.slice(1)||'avui'),s=e=>{if(e.key===KEY&&e.newValue){try{const n=JSON.parse(e.newValue);if(valid(n)){skip.current=true;setD(up(n))}}catch(x){}}};addEventListener('hashchange',h);addEventListener('storage',s);return()=>{removeEventListener('hashchange',h);removeEventListener('storage',s);document.removeEventListener('visibilitychange',vis)}},[]);
  useEffect(()=>{if(d.theme==='auto')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=d.theme;document.querySelector('meta[name=theme-color]').content=getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()},[d.theme]);
@@ -214,9 +253,9 @@ function App(){const[d,setD]=useState(load),[tab,setTab]=useState(()=>location.h
  const go=t=>{setTab(t);try{location.hash=t}catch(e){}scrollTo(0,0)};
  const p={d,day,setDay};
  return html`<main>${lock&&html`<p class="bad" role="alert">Les dades desades estan malmeses i no s’han sobreescrit. Importa una còpia o esborra les dades a Configuració.</p>`}${err&&html`<p class="bad" role="alert">${err}</p>`}
- ${tab==='calendari'?html`<${Calendar} ...${p} open=${x=>{setDay(x);go('avui')}}/>`:tab==='estadistiques'?html`<${Stats} d=${d} set=${setD}/>`:tab==='config'?html`<${Config} d=${d} set=${setD} replace=${n=>{skip.current=false;setLock(false);setD(up(n))}}/>`:html`<${Today} ...${p} log=${log}/>`}</main>
+ ${tab==='calendari'?html`<${Calendar} ...${p} open=${x=>{setDay(x);go('avui')}}/>`:tab==='estadistiques'?html`<${Stats} d=${d} set=${setD}/>`:tab==='estiraments'?html`<${Stretch} d=${d} set=${setD}/>`:tab==='config'?html`<${Config} d=${d} set=${setD} replace=${n=>{skip.current=false;setLock(false);setD(up(n))}}/>`:html`<${Today} ...${p} log=${log}/>`}</main>
  <div role="status">${toast&&html`<button class="card toast" onClick=${()=>setToast('')}>🏆 Assoliment desbloquejat: <b>${toast}</b></button>`}</div>
- <nav aria-label="Menú principal">${TABS.map(([k,l])=>html`<button key=${k} class=${tab===k?'on':''} aria-current=${tab===k?'page':undefined} onClick=${()=>go(k)}>${l}</button>`)}</nav>`}
+ <nav aria-label="Menú principal">${TABS.map(([k,l,ic])=>html`<button key=${k} class=${tab===k?'on':''} aria-current=${tab===k?'page':undefined} onClick=${()=>go(k)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d=${ic}/></svg><span>${l}</span></button>`)}</nav>`}
 ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`);
 
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
